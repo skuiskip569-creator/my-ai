@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My AI</title>
+<meta name="claude:search" content="A small practice chatbot that runs in the browser. Type a short message and it replies, with a Thinking box showing which words it recognised and the topic it chose.">
+<style>
+body{font-family:system-ui,sans-serif;max-width:600px;margin:auto;padding:16px;color-scheme:light dark}
+form{display:flex;gap:8px}
+input{flex:1;min-width:0;font-size:16px;padding:10px}
+button{font-size:16px;padding:10px 16px}
+details{opacity:.7;margin:4px 0}
+p{white-space:pre-wrap}
+#panel{display:grid;gap:8px;margin:12px 0}
+#panel[hidden]{display:none}
+#panel input,#panel select{font-size:16px;padding:10px}
+</style>
+</head>
+<body>
+<h1>My AI</h1>
+<p>Try: hello, who are you, what is rust, bye</p>
+<div id="chat" aria-live="polite"></div>
+<p id="mode">Mode: practice bot (no API key)</p>
+<div id="panel" hidden>
+<label for="provider">Provider</label>
+<select id="provider">
+<option value="openai">OpenAI</option>
+<option value="anthropic">Anthropic (Claude)</option>
+<option value="gemini">Google Gemini</option>
+<option value="openrouter">OpenRouter</option>
+<option value="groq">Groq</option>
+<option value="custom">Other (OpenAI-compatible)</option>
+</select>
+<input id="url" placeholder="Base URL, ending in /v1" aria-label="Base URL" hidden>
+<input id="key" type="password" placeholder="API key" aria-label="API key" autocomplete="off">
+<input id="model" placeholder="Model name (copy from provider's site)" aria-label="Model name">
+<button type="button" id="clear">Remove key</button>
+<button type="button" id="forget">Forget saved answers</button>
+</div>
+<form id="form"><button type="button" id="plus" aria-label="API key settings">+</button><input id="box" autocomplete="off" aria-label="Message" placeholder="Type here"><button>Send</button></form>
+<script>
+const EXAMPLES = [
+  ['greeting','hi'],['greeting','hello'],['greeting','hey there'],['greeting','good morning'],
+  ['name','what is your name'],['name','who are you'],
+  ['rust','what is rust'],['rust','tell me about rust programming'],
+  ['github','what is github'],['github','how do i use git hub'],
+  ['bye','bye'],['bye','goodbye'],['bye','see you later']
+];
+const REPLIES = {
+  greeting: 'Hello! How can I help you?',
+  name: 'I am a small AI that runs in your browser.',
+  rust: 'Rust is a fast and memory-safe programming language.',
+  github: 'GitHub is a website for storing and sharing Git projects.',
+  bye: 'Goodbye!',
+  unknown: "I don't know that yet."
+};
+const words = t => t.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+// Naive Bayes: count which words appear under each topic.
+const counts = new Map(), totals = new Map(), vocab = new Set();
+for (const [topic, sentence] of EXAMPLES) {
+  totals.set(topic, (totals.get(topic) || 0) + 1);
+  if (!counts.has(topic)) counts.set(topic, new Map());
+  const c = counts.get(topic);
+  for (const w of words(sentence)) { c.set(w, (c.get(w) || 0) + 1); vocab.add(w); }
+}
+function predict(known) {
+  let best = 'unknown', bestScore = -Infinity;
+  if (!known.length) return best;
+  for (const [topic, c] of counts) {
+    const size = [...c.values()].reduce((a, b) => a + b, 0);
+    let s = Math.log(totals.get(topic) / EXAMPLES.length);
+    for (const w of known) s += Math.log(((c.get(w) || 0) + 1) / (size + vocab.size));
+    if (s > bestScore) { best = topic; bestScore = s; }
+  }
+  return best;
+}
+function add(text) {
+  const p = document.createElement('p');
+  p.textContent = text;
+  chat.appendChild(p);
+}
+const BASES = {openai:'https://api.openai.com/v1', openrouter:'https://openrouter.ai/api/v1', groq:'https://api.groq.com/openai/v1'};
+// Saved answers: each new question is sent to the model only once.
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem('myai-answers')) || {}; } catch {}
+function store() { try { localStorage.setItem('myai-answers', JSON.stringify(saved)); } catch {} }
+const keyOf = t => t.toLowerCase().replace(/[?.\s]+$/, '').replace(/\s*([-+*\/=])\s*/g, '$1').replace(/\s+/g, ' ').trim();
+const usingApi = () => key.value.trim() && model.value.trim();
+function showMode() {
+  mode.textContent = usingApi() ? 'Mode: ' + model.value.trim() : 'Mode: practice bot (no API key)';
+}
+plus.onclick = () => { panel.hidden = !panel.hidden; };
+provider.onchange = () => {
+  url.hidden = provider.value !== 'custom';
+  key.value = ''; model.value = ''; url.value = ''; showMode();
+};
+clear.onclick = () => { key.value = ''; showMode(); };
+forget.onclick = () => { saved = {}; store(); add('Saved answers removed.'); };
+key.oninput = model.oninput = showMode;
+
+async function post(address, headers, body) {
+  const r = await fetch(address, {method:'POST', headers:{'Content-Type':'application/json', ...headers}, body:JSON.stringify(body)});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error?.message || 'HTTP ' + r.status);
+  return data;
+}
+
+async function askModel(messages) {
+  const k = key.value.trim(), m = model.value.trim();
+  if (provider.value === 'anthropic') {
+    const data = await post('https://api.anthropic.com/v1/messages',
+      {'x-api-key':k, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true'},
+      {model:m, max_tokens:2048, messages});
+    return {answer: data.content.filter(b => b.type === 'text').map(b => b.text).join('')};
+  }
+  if (provider.value === 'gemini') {
+    const data = await post('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
+      {'x-goog-api-key':k},
+      {contents: messages.map(x => ({role: x.role === 'assistant' ? 'model' : 'user', parts:[{text:x.content}]}))});
+    return {answer: (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('')};
+  }
+  const base = provider.value === 'custom' ? url.value.trim().replace(/\/+$/, '') : BASES[provider.value];
+  const data = await post(base + '/chat/completions', {Authorization:'Bearer ' + k}, {model:m, messages});
+  const msg = data.choices[0].message;
+  return {answer: msg.content, thinking: msg.reasoning || msg.reasoning_content};
+}
+
+function addThinking(text) {
+  const d = document.createElement('details');
+  const s = document.createElement('summary');
+  s.textContent = 'Thinking';
+  d.append(s, text);
+  chat.appendChild(d);
+}
+
+// Math is worked out here, so "2+2" and "two plus two" need no API.
+const NUMBERS = ['zero','one','two','three','four','five','six','seven','eight','nine','ten'];
+function calculate(text) {
+  let t = text.toLowerCase().replace(/^\s*(what is|what's|calculate|answer)\b/, '').replace(/[?=.\s]+$/, '');
+  NUMBERS.forEach((w, i) => { t = t.replace(new RegExp('\\b' + w + '\\b', 'g'), i); });
+  t = t.replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-')
+       .replace(/\b(times|multiplied by|into)\b|×/g, '*').replace(/\bdivided by\b|÷/g, '/')
+       .trim();
+  const num = '\\d+(?:\\.\\d+)?';
+  if (!new RegExp(`^${num}(\\s*[-+*/%]\\s*${num})+$`).test(t)) return null;
+  // Do * and / first, then add up the terms.
+  const parts = t.match(/\d+(\.\d+)?|[-+*\/%]/g);
+  const terms = [Number(parts[0])];
+  for (let i = 1; i < parts.length; i += 2) {
+    const op = parts[i], n = Number(parts[i + 1]);
+    if (op === '*') terms.push(terms.pop() * n);
+    else if (op === '/') terms.push(terms.pop() / n);
+    else if (op === '%') terms.push(terms.pop() % n);
+    else terms.push(op === '-' ? -n : n);
+  }
+  const result = terms.reduce((a, b) => a + b, 0);
+  return Number.isFinite(result) ? String(Number(result.toPrecision(12))) : 'You cannot divide by zero.';
+}
+
+let busy = false;
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const text = box.value.trim();
+  if (!text || busy) return;
+  box.value = '';
+  add('You: ' + text);
+  const q = keyOf(text);
+  const list = words(text);
+  const unknown = list.filter(w => !vocab.has(w));
+  const math = calculate(text);
+  if (math !== null) {
+    addThinking('This is math, so I calculated it myself.');
+    add('AI: ' + math);
+  } else if (Object.hasOwn(saved, q)) {
+    addThinking('I saved this answer before, so I did not ask the model again.');
+    add('AI: ' + saved[q]);
+  } else if (list.length && !unknown.length) {
+    const topic = predict(list);
+    addThinking(`I know all these words. Chosen topic: ${topic}.`);
+    add('AI: ' + REPLIES[topic]);
+  } else if (usingApi()) {
+    busy = true;
+    try {
+      const {answer, thinking} = await askModel([{role:'user', content:text}]);
+      addThinking(thinking || 'I did not know this, so I asked ' + model.value.trim() + '.');
+      add('AI: ' + (answer || '(empty reply)'));
+      if (answer) { saved[q] = answer; store(); }
+    } catch (err) {
+      add('Error: ' + err.message);
+    }
+    busy = false;
+  } else {
+    add('AI: ' + REPLIES.unknown + ' Tap + and add an API key.');
+  }
+  box.scrollIntoView({block: 'nearest'});
+});
+</script>
+</body>
+</html>

@@ -25,9 +25,9 @@ p{white-space:pre-wrap}
 <div id="panel" hidden>
 <label for="provider">Provider</label>
 <select id="provider">
+<option value="gemini">Google Gemini</option>
 <option value="openai">OpenAI</option>
 <option value="anthropic">Anthropic (Claude)</option>
-<option value="gemini">Google Gemini</option>
 <option value="openrouter">OpenRouter</option>
 <option value="groq">Groq</option>
 <option value="custom">Other (OpenAI-compatible)</option>
@@ -99,7 +99,12 @@ provider.onchange = () => {
 };
 clear.onclick = () => { key.value = ''; showMode(); };
 forget.onclick = () => { saved = {}; store(); add('Saved answers removed.'); };
-key.oninput = model.oninput = showMode;
+model.oninput = showMode;
+// Google keys start with "AIza" or "AQ.", so pick Gemini for them.
+key.oninput = () => {
+  if (/^(AIza|AQ\.)/.test(key.value.trim())) { provider.value = 'gemini'; url.hidden = true; }
+  showMode();
+};
 
 async function post(address, headers, body) {
   const r = await fetch(address, {signal: AbortSignal.timeout(60000), method:'POST', headers:{'Content-Type':'application/json', ...headers}, body:JSON.stringify(body)});

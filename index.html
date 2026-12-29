@@ -35,6 +35,7 @@ p{white-space:pre-wrap}
 <input id="url" placeholder="Base URL, ending in /v1" aria-label="Base URL" hidden>
 <input id="key" type="password" placeholder="API key" aria-label="API key" autocomplete="off">
 <input id="model" placeholder="Model name (copy from provider's site)" aria-label="Model name">
+<small>Your key is saved on this device. Tap Remove key on a shared phone.</small>
 <button type="button" id="clear">Remove key</button>
 <button type="button" id="forget">Forget saved answers</button>
 </div>
@@ -129,6 +130,26 @@ key.oninput = () => {
   if (/^(AIza|AQ\.)/.test(key.value.trim())) { provider.value = 'gemini'; url.hidden = true; }
   showMode();
 };
+
+// Remember the settings in this browser only, never in the code.
+function saveSettings() {
+  try {
+    localStorage.setItem('myai-settings', JSON.stringify({provider:provider.value, key:key.value, model:model.value, url:url.value}));
+  } catch {}
+}
+for (const field of [provider, key, model, url]) {
+  field.addEventListener('input', saveSettings);
+  field.addEventListener('change', saveSettings);
+}
+clear.addEventListener('click', saveSettings);
+try {
+  const s = JSON.parse(localStorage.getItem('myai-settings'));
+  if (s) {
+    provider.value = s.provider; key.value = s.key; model.value = s.model; url.value = s.url;
+    url.hidden = s.provider !== 'custom';
+    showMode();
+  }
+} catch {}
 
 async function post(address, headers, body) {
   const r = await fetch(address, {signal: AbortSignal.timeout(60000), method:'POST', headers:{'Content-Type':'application/json', ...headers}, body:JSON.stringify(body)});

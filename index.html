@@ -80,7 +80,31 @@ function add(text) {
   const p = document.createElement('p');
   p.textContent = text;
   chat.appendChild(p);
+  if (text.startsWith('AI: ') && window.speechSynthesis) addSpeaker(text.slice(4));
   return p;
+}
+
+// A button that reads an answer aloud; tap it again to stop.
+let playing = null;
+function addSpeaker(text) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = '🔊 Listen';
+  b.onclick = () => {
+    const stop = playing === b;
+    speechSynthesis.cancel();
+    if (playing) playing.textContent = '🔊 Listen';
+    playing = null;
+    if (stop) return;
+    const speech = new SpeechSynthesisUtterance(text.replace(/[*#`_]/g, ''));
+    speech.onend = speech.onerror = () => {
+      if (playing === b) { b.textContent = '🔊 Listen'; playing = null; }
+    };
+    playing = b;
+    b.textContent = '⏹ Stop';
+    speechSynthesis.speak(speech);
+  };
+  chat.appendChild(b);
 }
 const BASES = {openai:'https://api.openai.com/v1', openrouter:'https://openrouter.ai/api/v1', groq:'https://api.groq.com/openai/v1'};
 // Saved answers: each new question is sent to the model only once.

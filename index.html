@@ -39,7 +39,7 @@ p{white-space:pre-wrap}
 <button type="button" id="clear">Remove key</button>
 <button type="button" id="forget">Forget saved answers</button>
 </div>
-<form id="form"><button type="button" id="plus" aria-label="API key settings">+</button><input id="box" autocomplete="off" aria-label="Message" placeholder="Type here"><button>Send</button></form>
+<form id="form"><button type="button" id="plus" aria-label="API key settings">+</button><input id="box" autocomplete="off" aria-label="Message" placeholder="Type here"><button type="button" id="mic" aria-label="Speak your question" hidden>🎤</button><button>Send</button></form>
 <script>
 const EXAMPLES = [
   ['greeting','hi'],['greeting','hello'],['greeting','hey there'],['greeting','good morning'],
@@ -106,6 +106,30 @@ function addSpeaker(text) {
     speechSynthesis.speak(speech);
   };
   chat.appendChild(b);
+  // If the question was spoken, read the answer aloud.
+  if (speakNext) { speakNext = false; b.onclick(); }
+}
+
+let speakNext = false;
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Recognition) {
+  mic.hidden = false;
+  mic.onclick = () => {
+    if (busy) return;
+    window.speechSynthesis?.cancel();
+    const rec = new Recognition();
+    rec.lang = 'en-IN';
+    rec.onresult = e => {
+      box.value = e.results[0][0].transcript;
+      speakNext = true;
+      form.requestSubmit();
+    };
+    rec.onerror = e => add('Microphone error: ' + e.error);
+    rec.onend = () => { mic.textContent = '🎤'; mic.disabled = false; };
+    mic.textContent = '👂';
+    mic.disabled = true;
+    rec.start();
+  };
 }
 const BASES = {openai:'https://api.openai.com/v1', openrouter:'https://openrouter.ai/api/v1', groq:'https://api.groq.com/openai/v1'};
 // Saved answers: each new question is sent to the model only once.

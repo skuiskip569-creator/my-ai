@@ -262,14 +262,13 @@ form.addEventListener('submit', async e => {
     try {
       const {answer, thinking} = await askModel([{role:'user', content:text}]);
       addThinking(thinking || 'I did not know this, so I asked ' + model.value.trim() + '.');
-      add('AI: ' + (answer || '(empty reply)'));
+      add('AI: ' + (answer || "I don't know."));
       if (answer) { saved[q] = answer; store(); }
     } catch (err) {
-      add(err.name === 'TimeoutError'
-        ? 'Error: no reply in 60 seconds. Check your internet and try again, or use another model.'
-        : /api[ _-]?key (not valid|expired)|incorrect api key|invalid (x-)?api[ _-]?key|HTTP 401/i.test(err.message)
+      add(/api[ _-]?key (not valid|expired)|incorrect api key|invalid (x-)?api[ _-]?key|HTTP 401/i.test(err.message)
         ? 'Your API key is wrong. Tap + and enter it again.'
-        : 'Error: ' + err.message);
+        : "AI: I don't know.");
+      if (!/api[ _-]?key|HTTP 401/i.test(err.message)) add('Reason: ' + (err.name === 'TimeoutError' ? 'no reply in 60 seconds.' : err.message));
     }
     waiting.remove();
     busy = false;

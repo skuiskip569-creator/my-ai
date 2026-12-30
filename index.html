@@ -33,6 +33,7 @@ input,select{border:1px solid rgba(127,127,127,.5);border-radius:12px}
 #chat p:has(pre){width:auto;max-width:100%}
 #chat p button{margin:0 6px 6px 0;padding:6px 12px}
 #chat iframe{display:block;width:100%;height:220px;border:1px solid #888;border-radius:10px;background:#fff}
+#chat img{display:block;max-width:100%;border-radius:12px;margin:8px 0}
 </style>
 </head>
 <body>
@@ -55,6 +56,8 @@ input,select{border:1px solid rgba(127,127,127,.5);border-radius:12px}
 <input id="key" type="password" placeholder="API key" aria-label="API key" autocomplete="off">
 <input id="model" placeholder="Model name (copy from provider's site)" aria-label="Model name">
 <small>Your key is saved on this device. Tap Remove key on a shared phone.</small>
+<label for="imodel">Picture model (Gemini)</label>
+<input id="imodel" value="gemini-3.1-flash-lite-image">
 <button type="button" id="clear">Remove key</button>
 <button type="button" id="forget">Forget saved answers</button>
 <button type="button" id="wipe">Clear chat</button>
@@ -313,6 +316,42 @@ function calculate(text) {
 }
 
 let busy = false;
+// Messages such as "draw a red bike" ask Gemini for a picture.
+const wantsPicture = t => /^(please )?(draw\b|(make|create|generate) (me )?(a |an )?(picture|image|photo)\b|(a )?(picture|image) of\b)/i.test(t);
+
+async function makePicture(prompt) {
+  if (!useai.checked || provider.value !== 'gemini' || !key.value.trim()) {
+    add('AI: For pictures, tap +, turn AI model on, choose Google Gemini and add your API key.');
+    return;
+  }
+  busy = true;
+  const waiting = add('Making your picture (up to 60 seconds)...');
+  try {
+    const data = await post('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(imodel.value.trim()) + ':generateContent',
+      {'x-goog-api-key': key.value.trim()}, {contents: [{parts: [{text: prompt}]}]});
+    const image = (data.candidates?.[0]?.content?.parts || []).find(p => p.inlineData && !p.thought)?.inlineData;
+    if (image) {
+      const img = document.createElement('img');
+      img.alt = prompt;
+      img.src = 'data:' + image.mimeType + ';base64,' + image.data;
+      const save = document.createElement('a');
+      save.href = img.src;
+      save.download = 'my-ai-picture.' + image.mimeType.split('/')[1];
+      save.textContent = 'Save picture';
+      chat.appendChild(img);
+      chat.appendChild(save);
+    } else {
+      add("AI: I don't know how to draw that. Try different words.");
+    }
+  } catch (err) {
+    add(/quota|billing|HTTP 429/i.test(err.message)
+      ? 'AI: Your Gemini plan does not allow this picture request. Pictures may need billing turned on.'
+      : "AI: I don't know.");
+    add('Reason: ' + err.message);
+  }
+  waiting.remove();
+  busy = false;
+}
 form.addEventListener('submit', async e => {
   e.preventDefault();
   const text = box.value.trim();
@@ -322,6 +361,11 @@ form.addEventListener('submit', async e => {
   const q = keyOf(text);
   const list = words(text);
   const unknown = list.filter(w => !vocab.has(w));
+  if (wantsPicture(text)) {
+    await makePicture(text);
+    window.scrollTo?.(0, document.body.scrollHeight);
+    return;
+  }
   const math = calculate(text);
   if (math !== null) {
     addThinking('This is math, so I calculated it myself.');

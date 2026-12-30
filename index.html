@@ -267,6 +267,8 @@ form.addEventListener('submit', async e => {
     } catch (err) {
       add(err.name === 'TimeoutError'
         ? 'Error: no reply in 60 seconds. Check your internet and try again, or use another model.'
+        : /api[ _-]?key (not valid|expired)|incorrect api key|invalid (x-)?api[ _-]?key|HTTP 401/i.test(err.message)
+        ? 'Your API key is wrong. Tap + and enter it again.'
         : 'Error: ' + err.message);
     }
     waiting.remove();

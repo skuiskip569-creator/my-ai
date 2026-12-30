@@ -251,7 +251,7 @@ form.addEventListener('submit', async e => {
   } else if (Object.hasOwn(saved, q)) {
     addThinking('I saved this answer before, so I did not ask the model again.');
     add('AI: ' + saved[q]);
-  } else if (list.length && !unknown.length) {
+  } else if (!usingApi() && list.length && !unknown.length) {
     const topic = predict(list);
     addThinking(`I know all these words. Chosen topic: ${topic}.`);
     add('AI: ' + REPLIES[topic]);

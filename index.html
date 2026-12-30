@@ -57,6 +57,7 @@ input,select{border:1px solid rgba(127,127,127,.5);border-radius:12px}
 <small>Your key is saved on this device. Tap Remove key on a shared phone.</small>
 <button type="button" id="clear">Remove key</button>
 <button type="button" id="forget">Forget saved answers</button>
+<button type="button" id="wipe">Clear chat</button>
 </div>
 <form id="form"><button type="button" id="plus" aria-label="API key settings">+</button><textarea id="box" rows="1" aria-label="Message" placeholder="Ask or paste code"></textarea><button type="button" id="mic" aria-label="Speak your question" hidden>🎤</button><button>Send</button></form>
 <script>
@@ -102,6 +103,7 @@ function add(text) {
   if (text.startsWith('You: ')) p.className = 'you';
   if (text.startsWith('AI: ') && text.includes('```')) showCode(p, text);
   chat.appendChild(p);
+  remember(text);
   if (text.startsWith('AI: ') && window.speechSynthesis) addSpeaker(text.slice(4).replace(/```[\s\S]*?```/g, ' (code) '));
   return p;
 }
@@ -145,6 +147,14 @@ function runnable(lang, code) {
   const end = '<' + '/script>';
   return '<pre id="o"></pre><script>console.log=(...a)=>o.textContent+=a.join(" ")+"\\n";onerror=m=>console.log("Error: "+m);' + end +
     '<script>' + code.replace(/<\/script/gi, '<\\/script') + end;
+}
+
+// The chat stays on screen after a refresh (last 100 messages).
+let log = [], restoring = false;
+function remember(text) {
+  if (restoring || !/^(You|AI): /.test(text)) return;
+  log = [...log, text].slice(-100);
+  try { localStorage.setItem('myai-chat', JSON.stringify(log)); } catch {}
 }
 
 // A button that reads an answer aloud; tap it again to stop.
@@ -345,6 +355,18 @@ form.addEventListener('submit', async e => {
   }
   window.scrollTo?.(0, document.body.scrollHeight);
 });
+
+wipe.onclick = () => {
+  log = [];
+  try { localStorage.removeItem('myai-chat'); } catch {}
+  chat.replaceChildren();
+};
+try {
+  log = JSON.parse(localStorage.getItem('myai-chat')) || [];
+  restoring = true;
+  log.forEach(add);
+} catch {}
+restoring = false;
 </script>
 </body>
 </html>

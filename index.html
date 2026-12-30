@@ -15,12 +15,25 @@ p{white-space:pre-wrap}
 #panel{display:grid;gap:8px;margin:12px 0}
 #panel[hidden]{display:none}
 #panel input,#panel select{font-size:16px;padding:10px}
+body{background:Canvas;color:CanvasText;padding-bottom:90px}
+h1{text-align:center;background:linear-gradient(90deg,#7c3aed,#06b6d4);-webkit-background-clip:text;background-clip:text;color:transparent}
+#chat p{padding:10px 14px;border-radius:16px;width:fit-content;max-width:85%;background:rgba(127,127,127,.16)}
+#chat p.you{margin-left:auto;background:#6d28d9;color:#fff}
+button{border:0;border-radius:12px;background:#6d28d9;color:#fff}
+input,select{border:1px solid rgba(127,127,127,.5);border-radius:12px}
+#form{position:fixed;bottom:0;left:0;right:0;max-width:600px;margin:auto;padding:12px;background:Canvas}
+.switch{display:flex;justify-content:center;align-items:center;gap:10px;cursor:pointer}
+#useai{appearance:none;width:52px;height:30px;border-radius:15px;background:#888;position:relative;margin:0;cursor:pointer}
+#useai::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}
+#useai:checked{background:#16a34a}
+#useai:checked::after{left:25px}
 </style>
 </head>
 <body>
 <h1>My AI</h1>
 <p>Try: hello, who are you, what is rust, bye</p>
 <div id="chat" aria-live="polite"></div>
+<label class="switch">AI model <input type="checkbox" id="useai" role="switch" checked></label>
 <p id="mode">Mode: practice bot (no API key)</p>
 <div id="panel" hidden>
 <label for="provider">Provider</label>
@@ -80,6 +93,7 @@ function predict(known) {
 function add(text) {
   const p = document.createElement('p');
   p.textContent = text;
+  if (text.startsWith('You: ')) p.className = 'you';
   chat.appendChild(p);
   if (text.startsWith('AI: ') && window.speechSynthesis) addSpeaker(text.slice(4));
   return p;
@@ -137,9 +151,10 @@ let saved = {};
 try { saved = JSON.parse(localStorage.getItem('myai-answers')) || {}; } catch {}
 function store() { try { localStorage.setItem('myai-answers', JSON.stringify(saved)); } catch {} }
 const keyOf = t => t.toLowerCase().replace(/[?.\s]+$/, '').replace(/\s*([-+*\/=])\s*/g, '$1').replace(/\s+/g, ' ').trim();
-const usingApi = () => key.value.trim() && model.value.trim();
+const usingApi = () => useai.checked && key.value.trim() && model.value.trim();
 function showMode() {
-  mode.textContent = usingApi() ? 'Mode: ' + model.value.trim() : 'Mode: practice bot (no API key)';
+  mode.textContent = usingApi() ? 'Mode: ' + model.value.trim()
+    : useai.checked ? 'Mode: practice bot (no API key)' : 'Mode: AI off (saved answers, math and basics)';
 }
 plus.onclick = () => { panel.hidden = !panel.hidden; };
 provider.onchange = () => {
@@ -156,6 +171,11 @@ key.oninput = () => {
 };
 
 // Remember the settings in this browser only, never in the code.
+try { useai.checked = localStorage.getItem('myai-on') !== 'off'; } catch {}
+useai.onchange = () => {
+  try { localStorage.setItem('myai-on', useai.checked ? 'on' : 'off'); } catch {}
+  showMode();
+};
 function saveSettings() {
   try {
     localStorage.setItem('myai-settings', JSON.stringify({provider:provider.value, key:key.value, model:model.value, url:url.value}));
@@ -273,9 +293,9 @@ form.addEventListener('submit', async e => {
     waiting.remove();
     busy = false;
   } else {
-    add('AI: ' + REPLIES.unknown + ' Tap + and add an API key.');
+    add('AI: ' + REPLIES.unknown + (useai.checked ? ' Tap + and add an API key.' : ' Turn AI model on to ask it.'));
   }
-  box.scrollIntoView({block: 'nearest'});
+  window.scrollTo?.(0, document.body.scrollHeight);
 });
 </script>
 </body>
